@@ -28,6 +28,7 @@
 #include "common/singleton.h"
 #include "common/thread.h"
 #include "core/vr/late_frame_wait.h"
+#include "core/file_format/psf.h"
 #include "core/vr/openxr_host.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/move/move.h"
@@ -568,7 +569,22 @@ struct OpenXrHost::Impl {
         has_audio_guid = enable_if_offered(XR_OCULUS_AUDIO_DEVICE_GUID_EXTENSION_NAME);
 
         XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
-        std::strcpy(info.applicationInfo.applicationName, "shadPS4");
+        // The game's own title (param.sfo TITLE) as the application name, so SteamVR shows e.g.
+        // "Farpoint" and not "shadPS4" when it has no Steam shortcut to name the game by.
+        std::string app_name{"shadPS4"};
+        if (const auto title = Common::Singleton<PSF>::Instance()->GetString("TITLE");
+            title.has_value() && !title->empty()) {
+            app_name = std::string{*title};
+        }
+        // At most XR_MAX_APPLICATION_NAME_SIZE - 1 bytes, without cutting a UTF-8 character.
+        std::size_t name_length =
+            std::min(app_name.size(), static_cast<std::size_t>(XR_MAX_APPLICATION_NAME_SIZE - 1));
+        while (name_length > 0 && name_length < app_name.size() &&
+               (static_cast<unsigned char>(app_name[name_length]) & 0xC0) == 0x80) {
+            --name_length;
+        }
+        std::memcpy(info.applicationInfo.applicationName, app_name.data(), name_length);
+        info.applicationInfo.applicationName[name_length] = '\0';
         info.applicationInfo.applicationVersion = 1;
         std::strcpy(info.applicationInfo.engineName, "shadPS4");
         info.applicationInfo.apiVersion = XR_API_VERSION_1_0;
