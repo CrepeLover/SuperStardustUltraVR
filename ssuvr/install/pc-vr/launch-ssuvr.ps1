@@ -504,7 +504,9 @@ try {
 } catch { Write-Host "SteamVR shortcut lookup skipped: $($_.Exception.Message)" }
 $stdoutPath = Join-Path $logRoot "console-$stamp.stdout.txt"
 $stderrPath = Join-Path $logRoot "console-$stamp.stderr.txt"
-$process = Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot -ArgumentList @('-g', ('"' + $GamePath + '"')) -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
+# -NoNewWindow: the emulator is a console program; without it Windows gave it an empty console window of its
+# own. It shares this one instead (hidden when started by the Steam shortcut's windowless launcher).
+$process = Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot -ArgumentList @('-g', ('"' + $GamePath + '"')) -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru -NoNewWindow
 $processHandle = $process.Handle
 Write-Host "$title started (PID $($process.Id), headset=$Headset, openxr=$($knobs['SHADPS4_OPENXR'])). Log: $priorLog"
 
