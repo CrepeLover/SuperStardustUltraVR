@@ -486,6 +486,22 @@ $session = [ordered]@{
     Environment = $knobs
 }
 Write-Utf8 (Join-Path $logRoot "session-$stamp.json") ($session | ConvertTo-Json -Depth 5)
+# SteamVR knows this game by its Steam shortcut ("Include in VR Library": Steam lists it in
+# config\steamapps.vrmanifest as steam.app.<shortcut id>, with its name and picture). Steam starts shortcuts
+# with a made-up SteamAppId, so SteamVR took the emulator for an unknown app "shadPS4" without a picture, and
+# a game started from the SteamVR library never seemed to arrive. The emulator gets the shortcut's id instead.
+try {
+    $steamPath = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath
+    $vrManifest = Join-Path $steamPath 'config\steamapps.vrmanifest'
+    $gameRoot = (Split-Path $PSScriptRoot -Parent).TrimEnd('\')
+    $vrApp = (Get-Content -LiteralPath $vrManifest -Raw -ErrorAction Stop | ConvertFrom-Json).applications |
+        Where-Object { $_.app_key -match '^steam\.app\.\d+$' -and $_.binary_path_windows -and
+                       (Split-Path $_.binary_path_windows -Parent).TrimEnd('\') -eq $gameRoot } | Select-Object -First 1
+    if ($vrApp) {
+        $env:SteamAppId = $vrApp.app_key.Substring(10)
+        Write-Host "SteamVR: $($vrApp.strings.en_us.name) ($($vrApp.app_key))"
+    } else { Write-Host 'SteamVR: no Steam shortcut with "Include in VR Library" starts this game' }
+} catch { Write-Host "SteamVR shortcut lookup skipped: $($_.Exception.Message)" }
 $stdoutPath = Join-Path $logRoot "console-$stamp.stdout.txt"
 $stderrPath = Join-Path $logRoot "console-$stamp.stderr.txt"
 $process = Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot -ArgumentList @('-g', ('"' + $GamePath + '"')) -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
